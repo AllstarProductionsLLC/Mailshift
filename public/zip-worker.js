@@ -3,7 +3,6 @@ importScripts('vendor/zip.min.js');
 zip.configure({useWebWorkers: false});
 
 // The enclosing folder is the one item the user selects in Mail's Apple Mail importer.
-const exportRoot = 'Mailshift Import';
 const encoder = new TextEncoder();
 const headerDecoder = new TextDecoder('latin1');
 
@@ -78,7 +77,7 @@ function mailboxInfo(name) {
   return plist('<key>MailboxName</key><string>' + escaped + '</string>');
 }
 
-function emlxRecord(bytes) {
+function messageBytes(bytes) {
   // Work on bytes. Decoding an entire EML as text can corrupt MIME attachments.
   if (bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf) bytes = bytes.subarray(3);
   if (headerDecoder.decode(bytes.subarray(0, 5)) === 'From ') {
@@ -87,12 +86,47 @@ function emlxRecord(bytes) {
   }
   const head = headerDecoder.decode(bytes.subarray(0, 65536)).split(/\r?\n\r?\n/, 1)[0];
   if (!/^[!-9;-~]+:/.test(head)) throw new Error('does not start with an email header');
+  return bytes;
+}
+
+function emlxRecord(bytes) {
   // EMLX declares the exact MIME byte length. Separator-like body lines and
   // attachment encodings belong to the message and must pass through untouched.
   return new Blob([String(bytes.length) + '\n', bytes, '\n', plist('')]);
 }
 
-async function exportMail(file, groupName) {
+const marker = encoder.encode('From ');
+function startsWithFrom(bytes, i) {
+  return bytes[i] === 70 && marker.every((byte, offset) => bytes[i + offset] === byte);
+}
+
+function mboxRecord(bytes, modified) {
+  const head = headerDecoder.decode(bytes.subarray(0, 65536)).split(/\r?\n\r?\n/, 1)[0];
+  const dateField = head.replace(/\r?\n[ \t]+/g, ' ').match(/^Date:[ \t]*(.+)$/im);
+  const dateMs = Date.parse(dateField?.[1]);
+  const date = Number.isFinite(dateMs) ? new Date(dateMs) : modified instanceof Date && Number.isFinite(+modified) ? modified : new Date(0);
+  const [day, number, month, year, time] = date.toUTCString().replace(',', '').split(' ');
+  const parts = ['From MAILER-DAEMON ' + [day, month, number, time, year].join(' ') + '\n'];
+  // mboxrd quoting prevents literal From lines from splitting a message.
+  let start = 0;
+  for (let i = 0; i < bytes.length;) {
+    let j = i;
+    while (bytes[j] === 62) j++;
+    if (startsWithFrom(bytes, j)) {
+      parts.push(bytes.subarray(start, i), '>');
+      start = i;
+    }
+    const newline = bytes.indexOf(10, j);
+    if (newline < 0) break;
+    i = newline + 1;
+  }
+  parts.push(bytes.subarray(start), bytes.at(-1) === 10 ? '\n' : '\n\n');
+  return new Blob(parts);
+}
+
+async function exportMail(file, groupName, format = 'mbox') {
+  const native = format === 'apple';
+  const exportRoot = native ? 'Mailshift Import' : 'Mailshift MBOX Import';
   const reader = new zip.ZipReader(new zip.BlobReader(file));
   try {
     let entries;
@@ -109,14 +143,23 @@ async function exportMail(file, groupName) {
       folderCount++;
       if (preview.length < 50) preview.push({path: path.slice(exportRoot.length + 1), count: folder.entries.length});
       const bundle = path + '.mbox';
-      await writer.add(bundle + '/Info.plist', new zip.TextReader(mailboxInfo(folder.name)));
-      await writer.add(bundle + '/Messages/', null, {directory: true});
+      const records = [];
+      if (native) {
+        await writer.add(bundle + '/Info.plist', new zip.TextReader(mailboxInfo(folder.name)));
+        await writer.add(bundle + '/Messages/', null, {directory: true});
+      } else if (folder.children.size || !folder.entries.length) {
+        await writer.add(path + '/', null, {directory: true});
+      }
       for (const entry of folder.entries) {
         if (entry.encrypted) throw new Error('Remove the ZIP password and try again. Encrypted message: ' + entry.filename);
         try {
           const bytes = await entry.getData(new zip.Uint8ArrayWriter(), {checkSignature: true});
-          const record = emlxRecord(bytes);
-          await writer.add(bundle + '/Messages/' + (done + 1) + '.emlx', new zip.BlobReader(record));
+          const message = messageBytes(bytes);
+          if (native) {
+            await writer.add(bundle + '/Messages/' + (done + 1) + '.emlx', new zip.BlobReader(emlxRecord(message)));
+          } else {
+            records.push(mboxRecord(message, entry.lastModDate));
+          }
         } catch (error) {
           throw new Error('Could not convert ' + entry.filename + ': ' + error.message);
         }
@@ -126,16 +169,17 @@ async function exportMail(file, groupName) {
           lastUpdate = performance.now();
         }
       }
-      // In this Mail store format, submailboxes live in the parallel directory
+      if (records.length) await writer.add(bundle, new zip.BlobReader(new Blob(records)));
+      // Submailboxes live in the parallel directory
       // named after the parent mailbox, alongside the parent's .mbox bundle.
       for (const child of Array.from(folder.children.values()).reverse()) {
         stack.push({folder: child, path: path + '/' + child.name});
       }
     }
     const blob = await writer.close();
-    postMessage({type: 'ready', blob, rootName: top.name, preview, stats: {messages: done, folders: folderCount}});
+    postMessage({type: 'ready', blob, format, exportRoot, rootName: top.name, preview, stats: {messages: done, folders: folderCount}});
   } finally { await reader.close(); }
 }
-self.onmessage = ({data}) => exportMail(data.file, data.groupName).catch(error =>
+self.onmessage = ({data}) => exportMail(data.file, data.groupName, data.format).catch(error =>
   postMessage({type: 'error', reason: error.message || 'The ZIP conversion could not finish.'})
 );

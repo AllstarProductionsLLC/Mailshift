@@ -68,7 +68,8 @@ get('convert').onclick = () => {
         const s = data.stats, notices = [];
         if (zipped) {
           const count = s.folders.toLocaleString() + (s.folders === 1 ? ' mailbox' : ' mailboxes');
-          notices.push(count + '. Unzip the download. In Mail, choose File › Import Mailboxes › Apple Mail, select the outer Mailshift Import folder once, then expand Import › ' + data.rootName + '.');
+          const source = data.format === 'apple' ? 'Apple Mail' : 'Files in mbox format';
+          notices.push(count + '. Unzip the download. In Mail, choose File › Import Mailboxes › ' + source + ', then select the ' + data.exportRoot + ' folder and include all listed mailboxes.');
           const list = get('folder-list');
           list.replaceChildren();
           for (const mailbox of data.preview) {
@@ -88,7 +89,7 @@ get('convert').onclick = () => {
         if (s.details) notices.push('Some recipient details could not be read.');
         url = URL.createObjectURL(data.blob); save.href = url;
         const stem = selected.name.replace(/\.(pst|zip)$/i, '') || 'Converted Mail';
-        save.download = stem + (zipped ? '-mailboxes.zip' : '.mbox');
+        save.download = stem + (zipped ? '-' + data.format + '-mailboxes.zip' : '.mbox');
         save.textContent = zipped ? 'Download mailbox ZIP' : 'Download MBOX';
         const count = s.messages.toLocaleString() + (s.messages === 1 ? ' message' : ' messages');
         show('ready', notices.length && (s.unreadable || s.attachments || s.details) ? 'Mailbox ready with warnings' : (zipped ? 'Your mailboxes are ready' : 'Your mailbox is ready'),
@@ -96,7 +97,7 @@ get('convert').onclick = () => {
         save.focus();
       }
     };
-    worker.postMessage({file: selected, groupName: zipped ? get('group-name').value : ''});
+    worker.postMessage({file: selected, format: zipped ? get('zip-format').value : undefined, groupName: zipped ? get('group-name').value : ''});
   } catch { fail('The conversion worker could not start. Reload the page and try again.'); }
 };
 window.addEventListener('pagehide', stop);

@@ -9,7 +9,7 @@ global.self = global;
 global.importScripts = filename => { global.zip = require(path.join(__dirname, '../public', filename)); };
 require('../public/zip-worker.js');
 
-async function run(entries, filename = 'Outlook PST November 2026.zip', groupName = '') {
+async function run(entries, filename = 'Outlook PST November 2026.zip', groupName = '', format = 'apple') {
   const writer = new zip.ZipWriter(new zip.BlobWriter());
   for (const [name, text] of entries) {
     if (text === null) await writer.add(name, null, {directory: true});
@@ -18,7 +18,7 @@ async function run(entries, filename = 'Outlook PST November 2026.zip', groupNam
   const file = new File([await writer.close()], filename);
   return new Promise(resolve => {
     global.postMessage = result => { if (result.type !== 'progress') resolve(result); };
-    self.onmessage({data: {file, groupName}});
+    self.onmessage({data: {file, groupName, format}});
   });
 }
 
@@ -88,4 +88,18 @@ test('returns an actionable error for a ZIP without email', async () => {
   const output = await run([['document.txt', 'Not email']]);
   assert.equal(output.type, 'error');
   assert.match(output.reason, /No \.eml files/);
+});
+
+test('standard mode creates regular named MBOX files for a whole-folder import', async () => {
+  const entries = [['Test 1/sample.eml', eml('First')], ['Test 2/one.eml', eml('Second')], ['Test 2/two.eml', eml('Third')], ['Test 2/Nested/x.eml', eml('Nested')], ['loose.eml', eml('Parent')]];
+  const result = await run(entries, group + '.zip', '', 'mbox');
+  const files = await unpack(result);
+  const path = 'Mailshift MBOX Import/' + group;
+  assert.equal(result.stats.messages, 5);
+  assert.deepEqual([...files.keys()].sort(), [path + '.mbox', path + '/Test 1.mbox', path + '/Test 2.mbox', path + '/Test 2/Nested.mbox'].sort());
+  const second = files.get(path + '/Test 2.mbox').toString();
+  assert.equal(second.match(/^From /gm).length, 2);
+  assert.equal(second.match(/^>From a colleague/gm).length, 2);
+  assert.match(second, /Subject: Second/);
+  assert.match(second, /Subject: Third/);
 });
