@@ -22,15 +22,18 @@ function stop() {
   url = null;
   save.removeAttribute('href');
 }
+function isZip() { return /\.zip$/i.test(selected.name); }
 function selectedScreen() {
   const size = new Intl.NumberFormat(undefined, {maximumFractionDigits:1}).format(selected.size / (1024 * 1024));
-  show('selected', selected.name, size + ' MB · Mail folders will be combined into one mailbox.');
+  const zipped = isZip();
+  get('convert').textContent = zipped ? 'Convert folders' : 'Convert to MBOX';
+  show('selected', selected.name, size + (zipped ? ' MB · Each folder becomes a mailbox.' : ' MB · Mail folders will be combined into one mailbox.'));
 }
 function select(file) {
   if (!file || state === 'busy') return;
   stop(); selected = file;
-  if (!/\.pst$/i.test(file.name)) {
-    show('error', 'Choose a PST file', 'Look for an Outlook archive with a .pst extension.');
+  if (!/\.(pst|zip)$/i.test(file.name)) {
+    show('error', 'Choose a PST or ZIP file', 'Select an Outlook .pst file or a .zip containing folders of .eml messages.');
     return;
   }
   selectedScreen();
@@ -47,8 +50,9 @@ function fail(reason) { stop(); show('error', 'Conversion stopped', reason); }
 get('convert').onclick = () => {
   get('progress').removeAttribute('value');
   show('busy', 'Reading your archive', 'Keep this tab open while your mailbox is being created.');
+  const zipped = isZip();
   try {
-    worker = new Worker('convert-worker.js');
+    worker = new Worker(zipped ? 'zip-worker.js' : 'convert-worker.js');
     worker.onerror = () => fail('The browser could not finish this conversion. Try a current desktop browser with more memory available.');
     worker.onmessage = ({ data }) => {
       if (data.type === 'progress') {
@@ -58,14 +62,20 @@ get('convert').onclick = () => {
       else if (data.type === 'ready') {
         worker.terminate(); worker = null;
         const s = data.stats, notices = [];
+        if (zipped) {
+          const count = s.folders.toLocaleString() + (s.folders === 1 ? ' mailbox' : ' mailboxes');
+          notices.push(count + '. Unzip the download, then import the entire Mailshift Import folder in Apple Mail.');
+        }
         if (s.other) notices.push(s.other + ' non-email items excluded.');
         if (s.unreadable) notices.push(s.unreadable + ' unreadable messages skipped.');
         if (s.attachments) notices.push(s.attachments + ' attachments could not be read.');
         if (s.details) notices.push('Some recipient details could not be read.');
         url = URL.createObjectURL(data.blob); save.href = url;
-        save.download = (selected.name.replace(/\.pst$/i, '') || 'Converted Mail') + '.mbox';
+        const stem = selected.name.replace(/\.(pst|zip)$/i, '') || 'Converted Mail';
+        save.download = stem + (zipped ? '-mailboxes.zip' : '.mbox');
+        save.textContent = zipped ? 'Download mailbox ZIP' : 'Download MBOX';
         const count = s.messages.toLocaleString() + (s.messages === 1 ? ' message' : ' messages');
-        show('ready', notices.length && (s.unreadable || s.attachments || s.details) ? 'Mailbox ready with warnings' : 'Your mailbox is ready',
+        show('ready', notices.length && (s.unreadable || s.attachments || s.details) ? 'Mailbox ready with warnings' : (zipped ? 'Your mailboxes are ready' : 'Your mailbox is ready'),
           count + ' in ' + save.download, notices.join(' '));
         save.focus();
       }
