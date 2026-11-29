@@ -16,11 +16,13 @@ Convert an Outlook PST into one MBOX, or a ZIP of .eml files into a hierarchy of
 
 ## Import folders of .eml messages
 
-1. Drop the ZIP onto Mailshift, or click **Choose PST or ZIP**. Select **Convert folders**, then **Download mailbox ZIP**.
-2. Double-click the downloaded ZIP in Finder. In Mail, choose **File > Import Mailboxes > Apple Mail**. Select the extracted **Mailshift Import** folder and import the whole tree. Expand **Import** in the sidebar.
-3. Check your folders and message counts. For example, messages directly in `Projects` and in `Projects/Invoices` go into their respective mailboxes. Messages at the ZIP root go into **Archive messages**.
+1. Choose the ZIP. If it contains a single enclosing folder, Mailshift uses that name. If it contains several top-level folders or loose emails, the ZIP filename supplies their parent. You can also enter a parent mailbox name. An existing top folder of the same name is used only once.
+2. Click **Convert folders**. Review **Mailboxes in this import**, then download and unzip the result.
+3. In Apple Mail choose **File > Import Mailboxes > Apple Mail**. Select the outer **Mailshift Import** folder itself, click **Choose**, and include all listed mailboxes in this one import. Under **On My Mac**, expand **Import** and then your named mailbox.
 
-Each mailbox uses an Apple Mail export-style package with a standard `mbox` file inside it. Parent messages and child mailboxes are stored separately. Non-email files and Finder metadata are ignored. Password-protected messages need an unencrypted ZIP. For a single mailbox, you can also import its inner `mbox` file using **Files in mbox format**.
+For example, `Outlook PST November 2026.zip` containing `Test 1/` and `Test 2/` produces one parent named **Outlook PST November 2026** with both test folders. Messages directly in a parent stay in that mailbox. Deeper folders and their messages retain their relative paths.
+
+The ZIP export uses named Apple Mail mailbox bundles with `Info.plist` and individual, byte-counted `.emlx` records in `Messages/`. Mailshift creates a separate import folder and never writes to Mail's live data. Non-email files and Finder metadata are ignored. Password-protected messages need an unencrypted ZIP.
 
 ## Run locally
 

@@ -9,46 +9,79 @@ global.self = global;
 global.importScripts = filename => { global.zip = require(path.join(__dirname, '../public', filename)); };
 require('../public/zip-worker.js');
 
-async function run(entries) {
+async function run(entries, filename = 'Outlook PST November 2026.zip', groupName = '') {
   const writer = new zip.ZipWriter(new zip.BlobWriter());
   for (const [name, text] of entries) {
     if (text === null) await writer.add(name, null, {directory: true});
-    else await writer.add(name, new zip.TextReader(text));
+    else await writer.add(name, typeof text === 'string' ? new zip.TextReader(text) : new zip.Uint8ArrayReader(text));
   }
-  const file = await writer.close();
+  const file = new File([await writer.close()], filename);
   return new Promise(resolve => {
     global.postMessage = result => { if (result.type !== 'progress') resolve(result); };
-    self.onmessage({data: {file}});
+    self.onmessage({data: {file, groupName}});
   });
 }
 
-test('keeps mail in its source folder, even when a parent also has children', async () => {
-  const eml = subject => 'Subject: ' + subject + '\r\n\r\nFrom a colleague\r\n';
-  const output = await run([
-    ['Projects/one.eml', eml('Parent')],
-    ['Projects/Invoices/2026/one.EML', eml('Invoice')],
-    ['Personal/2026/one.eml', eml('Personal')],
-    ['Projects/Empty/', null],
-    ['loose.eml', eml('Loose')],
-    ['__MACOSX/._one.eml', 'metadata']
-  ]);
-  assert.equal(output.type, 'ready', output.reason);
-  assert.deepEqual(output.stats, {messages: 4, folders: 7});
-  const reader = new zip.ZipReader(new zip.BlobReader(output.blob));
+async function unpack(result) {
+  assert.equal(result.type, 'ready', result.reason);
+  const reader = new zip.ZipReader(new zip.BlobReader(result.blob));
   try {
     const files = new Map();
     for (const entry of await reader.getEntries()) {
-      files.set(entry.filename, await entry.getData(new zip.TextWriter(), {checkSignature: true}));
+      if (!entry.directory) files.set(entry.filename, Buffer.from(await entry.getData(new zip.Uint8ArrayWriter(), {checkSignature: true})));
     }
-    const box = name => files.get('Mailshift Import/' + name + '.mbox/mbox');
-    assert.equal(files.size, 7);
-    assert.match(box('Projects'), /Subject: Parent/);
-    assert.doesNotMatch(box('Projects'), /Subject: Invoice/);
-    assert.match(box('Projects/Invoices/2026'), /Subject: Invoice/);
-    assert.match(box('Personal/2026'), /Subject: Personal/);
-    assert.match(box('Archive messages'), /\n>From a colleague/);
-    assert.equal(box('Projects/Empty'), '');
+    return files;
   } finally { await reader.close(); }
+}
+
+const group = 'Outlook PST November 2026';
+const eml = subject => 'Subject: ' + subject + '\r\n\r\nFrom a colleague\r\n';
+function contents(record) {
+  const newline = record.indexOf(10);
+  const size = Number(record.subarray(0, newline).toString());
+  assert.ok(Number.isSafeInteger(size) && size > 0);
+  assert.match(record.subarray(newline + 1 + size).toString(), /^\n<\?xml/);
+  return record.subarray(newline + 1, newline + 1 + size);
+}
+test('one Mail import contains the named archive, both test folders, and nested mail', async () => {
+  const binary = Buffer.concat([Buffer.from('Subject: attachment\r\nContent-Type: application/octet-stream\r\nContent-Transfer-Encoding: binary\r\n\r\n'), Buffer.from([0, 255, 128, 1])]);
+  const result = await run([
+    ['Test 1/one.eml', eml('One')],
+    ['Test 2/one.EML', eml('Two')],
+    ['Test 1/Receipts/one.eml', binary],
+    ['Test 2/Receipts/', null],
+    ['loose.eml', eml('Parent')],
+    ['__MACOSX/._one.eml', 'metadata']
+  ]);
+  const files = await unpack(result);
+  assert.deepEqual(result.stats, {messages: 4, folders: 5});
+  const prefix = 'Mailshift Import/' + group;
+  for (const [suffix, source] of [['', eml('Parent')], ['/Test 1', eml('One')], ['/Test 2', eml('Two')], ['/Test 1/Receipts', binary]]) {
+    const path = prefix + suffix + '.mbox/';
+    const records = [...files].filter(([key]) => key.startsWith(path + 'Messages/'));
+    assert.equal(records.length, 1);
+    assert.deepEqual(contents(records[0][1]), Buffer.from(source));
+    const expectedName = (group + suffix).split('/').pop();
+    assert.ok(files.get(path + 'Info.plist').toString().includes('<string>' + expectedName + '</string>'));
+  }
+  assert.ok(files.has(prefix + '/Test 2/Receipts.mbox/Info.plist'));
+  assert.equal([...files.keys()].some(path => path.endsWith('/mbox')), false);
+});
+test('an enclosing folder retains its name without a duplicate wrapper', async () => {
+  for (const name of ['', 'R&D']) {
+    const out = await run([['R&D/Test 1/m.eml', eml('Test 1')], ['R&D/Test 2/m.eml', eml('Test 2')]], 'Downloads.zip', name);
+    const files = await unpack(out);
+    assert.equal(out.rootName, 'R&D');
+    assert.equal(out.stats.folders, 3);
+    assert.ok(files.has('Mailshift Import/R&D/Test 1.mbox/Messages/1.emlx'));
+    assert.match(files.get('Mailshift Import/R&D.mbox/Info.plist').toString(), /R&amp;D/);
+  }
+});
+test('custom parent groups the existing folder and loose email uses the archive name', async () => {
+  const out = await run([['Test 1/m.eml', eml('One')]], 'Other.zip', group);
+  assert.ok((await unpack(out)).has('Mailshift Import/' + group + '/Test 1.mbox/Info.plist'));
+  const loose = await run([['m.eml', eml('One')]], 'Single test.zip');
+  assert.ok((await unpack(loose)).has('Mailshift Import/Single test.mbox/Messages/1.emlx'));
 });
 
 test('returns an actionable error for a ZIP without email', async () => {
