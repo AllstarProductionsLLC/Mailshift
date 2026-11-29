@@ -589,3 +589,7 @@ IN THE SOFTWARE.
 """
 
 
+
+ZIP import and export use zip.js v2.8.23 by Gildas Lormeau.
+https://github.com/gildas-lormeau/zip.js/tree/v2.8.23
+License: zip.LICENSE.txt (BSD-3-Clause).
