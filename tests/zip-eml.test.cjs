@@ -9,7 +9,7 @@ global.self = global;
 global.importScripts = filename => { global.zip = require(path.join(__dirname, '../public', filename)); };
 require('../public/zip-worker.js');
 
-async function run(entries, filename = 'Outlook PST November 2026.zip', groupName = '', format = 'apple') {
+async function run(entries, filename = 'Outlook PST November 2026.zip', groupName = '', format = 'apple', repair = false) {
   const writer = new zip.ZipWriter(new zip.BlobWriter());
   for (const [name, text] of entries) {
     if (text === null) await writer.add(name, null, {directory: true});
@@ -18,7 +18,7 @@ async function run(entries, filename = 'Outlook PST November 2026.zip', groupNam
   const file = new File([await writer.close()], filename);
   return new Promise(resolve => {
     global.postMessage = result => { if (result.type !== 'progress') resolve(result); };
-    self.onmessage({data: {file, groupName, format}});
+    self.onmessage({data: {file, groupName, format, repair}});
   });
 }
 
@@ -102,4 +102,52 @@ test('standard mode creates regular named MBOX files for a whole-folder import',
   assert.equal(second.match(/^>From a colleague/gm).length, 2);
   assert.match(second, /Subject: Second/);
   assert.match(second, /Subject: Third/);
+});
+
+const sample = [
+  'From: Sender <sender@example.org>', 'To: reader@example.org', 'Subject: Trip details',
+  'Date: Fri, 27 Nov 2026 10:00:00 +0000', 'Message-ID: <trip@example.org>',
+  'MIME-Version: 1.0', 'Content-Type: multipart/mixed; boundary="outer"', '',
+  '--outer', 'Content-Type: multipart/alternative; boundary="inner"', '',
+  '--inner', 'Content-Type: text/plain; charset=iso-8859-1', 'Content-Transfer-Encoding: quoted-printable', '',
+  'Meet me at the caf=E9.', '--inner', 'Content-Type: text/html', '', '<html></html>',
+  '--inner--', '--outer', 'Content-Type: application/octet-stream',
+  'Content-Disposition: attachment; filename="tickets.bin"', 'Content-Transfer-Encoding: base64', '',
+  'AP8Bag==', '--outer--', ''
+].join('\r\n');
+
+test('repair writes the decoded body, headers and binary attachment in both import formats', async () => {
+  const {default: PostalMime} = await import('../public/vendor/postal-mime/postal-mime.js');
+  for (const format of ['apple', 'mbox']) {
+    const result = await run([['Test 1/tickets.eml', sample]], 'Trip.zip', '', format, true);
+    const files = await unpack(result);
+    assert.equal(result.bodyReport.rebuilt, 1);
+    assert.match(result.bodyReport.sample.text, /Meet me at the café\./);
+    const raw = format === 'apple' ? contents(files.get('Mailshift Import/Test 1.mbox/Messages/1.emlx'))
+      : files.get('Mailshift MBOX Import/Test 1.mbox').toString().replace(/^From [^\n]*\n/, '');
+    const mail = await PostalMime.parse(raw);
+    assert.equal(mail.text.trim(), 'Meet me at the café.');
+    assert.equal(mail.html, undefined);
+    assert.equal(mail.from.address, 'sender@example.org');
+    assert.equal(mail.to[0].address, 'reader@example.org');
+    assert.equal(mail.subject, 'Trip details');
+    assert.equal(mail.messageId, '<trip@example.org>');
+    assert.equal(mail.date, '2026-11-27T10:00:00.000Z');
+    assert.equal(mail.attachments[0].filename, 'tickets.bin');
+    assert.deepEqual([...new Uint8Array(mail.attachments[0].content)], [0, 255, 1, 106]);
+  }
+});
+
+test('repair extracts HTML-only text and reports empty or protected originals', async () => {
+  const html = '<html><body><style>p {color:red}</style><p>Lunch &amp; coffee at 12.</p></body></html>';
+  const htmlMail = 'Subject: Lunch\r\nContent-Type: text/html; charset=utf-8\r\nContent-Transfer-Encoding: base64\r\n\r\n' + Buffer.from(html).toString('base64');
+  const empty = 'Subject: Empty\r\n\r\n';
+  const protectedMail = 'Subject: Protected\r\nContent-Type: application/pkcs7-mime\r\n\r\nAA==';
+  const result = await run([['a.eml', htmlMail], ['b.eml', empty], ['c.eml', protectedMail]], 'Lunch.zip', '', 'apple', true);
+  const files = await unpack(result);
+  assert.deepEqual(result.bodyReport, {rebuilt: 1, empty: 1, protected: 1, failed: 0,
+    sample: {name: 'a.eml', text: 'Lunch & coffee at 12.'}, examples: ['b.eml', 'c.eml']});
+  for (const [id, original] of [[2, empty], [3, protectedMail]]) {
+    assert.equal(contents(files.get('Mailshift Import/Lunch.mbox/Messages/' + id + '.emlx')).toString(), original);
+  }
 });

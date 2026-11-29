@@ -26,6 +26,8 @@ Standard mode creates a regular .mbox file for each folder containing messages. 
 
 The alternative **Apple Mail** mode produces a folder called **Mailshift Import**. Select **Apple Mail** in the import dialog for that folder. This mode uses named Apple Mail mailbox bundles with `Info.plist` and individual, byte-counted `.emlx` records in `Messages/`. Mailshift creates a separate import folder and never writes to Mail's live data. Non-email files and Finder metadata are ignored. Password-protected messages need an unencrypted ZIP.
 
+If imported messages have subjects and attachments but blank bodies, select **Repair blank message bodies** before converting a small test ZIP. Open **Preview a rebuilt message** to check the recovered text before importing. This option decodes plain text or extracts text from HTML and keeps decoded attachments. Messages with no readable text, protected messages, and messages the parser cannot decode keep their original contents. The conversion report lists the counts. Body decoding uses the bundled PostalMime 2.7.3 library.
+
 ## Run locally
 
 From the repository root, run `python3 -m http.server 8000 --directory public --bind 127.0.0.1` and open `http://localhost:8000`.

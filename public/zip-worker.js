@@ -124,9 +124,11 @@ function mboxRecord(bytes, modified) {
   return new Blob(parts);
 }
 
-async function exportMail(file, groupName, format = 'mbox') {
+async function exportMail(file, groupName, format = 'mbox', repair = false) {
   const native = format === 'apple';
   const exportRoot = native ? 'Mailshift Import' : 'Mailshift MBOX Import';
+  const repairBody = repair ? (await import('./readable-body.mjs')).readableBody : null;
+  const bodyReport = repair ? {rebuilt: 0, empty: 0, protected: 0, failed: 0, examples: [], sample: null} : null;
   const reader = new zip.ZipReader(new zip.BlobReader(file));
   try {
     let entries;
@@ -154,7 +156,19 @@ async function exportMail(file, groupName, format = 'mbox') {
         if (entry.encrypted) throw new Error('Remove the ZIP password and try again. Encrypted message: ' + entry.filename);
         try {
           const bytes = await entry.getData(new zip.Uint8ArrayWriter(), {checkSignature: true});
-          const message = messageBytes(bytes);
+          let message = messageBytes(bytes);
+          if (repairBody) {
+            let result;
+            try { result = await repairBody(message, native); }
+            catch { result = {bytes: message, status: 'failed'}; }
+            message = result.bytes;
+            bodyReport[result.status]++;
+            if (result.status === 'rebuilt' && !bodyReport.sample) {
+              bodyReport.sample = {name: entry.filename, text: result.snippet};
+            } else if (result.status !== 'rebuilt' && bodyReport.examples.length < 5) {
+              bodyReport.examples.push(entry.filename);
+            }
+          }
           if (native) {
             await writer.add(bundle + '/Messages/' + (done + 1) + '.emlx', new zip.BlobReader(emlxRecord(message)));
           } else {
@@ -177,9 +191,9 @@ async function exportMail(file, groupName, format = 'mbox') {
       }
     }
     const blob = await writer.close();
-    postMessage({type: 'ready', blob, format, exportRoot, rootName: top.name, preview, stats: {messages: done, folders: folderCount}});
+    postMessage({type: 'ready', blob, format, exportRoot, rootName: top.name, preview, bodyReport, stats: {messages: done, folders: folderCount}});
   } finally { await reader.close(); }
 }
-self.onmessage = ({data}) => exportMail(data.file, data.groupName, data.format).catch(error =>
+self.onmessage = ({data}) => exportMail(data.file, data.groupName, data.format, data.repair).catch(error =>
   postMessage({type: 'error', reason: error.message || 'The ZIP conversion could not finish.'})
 );

@@ -26,6 +26,8 @@
         <label for="group-name">Parent mailbox name (optional)</label>
         <input id="group-name" type="text" placeholder="Use the archive’s name" autocomplete="off">
         <small>Defaults to the enclosing folder, or the ZIP filename when it contains several folders.</small>
+        <label for="repair"><input type="checkbox" id="repair"> Repair blank message bodies</label>
+        <small>Rebuilds messages as readable plain text and keeps their attachments. HTML formatting is removed from rebuilt copies.</small>
       </div>
       <div class="actions">
         <button id="choose" type="button">Choose PST or ZIP</button>
@@ -36,6 +38,7 @@
       </div>
       <input id="file" type="file" accept=".pst,.zip" hidden>
       <p id="feedback" class="feedback" role="status" aria-live="polite"></p>
+      <details id="body-view" hidden><summary>Preview a rebuilt message</summary><strong id="body-name"></strong><p id="body-sample"></p></details>
       <details id="folder-view" hidden><summary>Mailboxes in this import</summary><ul id="folder-list"></ul></details>
     </div>
     <div class="privacy"><span class="lock" aria-hidden="true"></span><span>Local conversion. No file uploads.</span></div>
