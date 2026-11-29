@@ -17,12 +17,16 @@ Convert an Outlook PST into one MBOX, or a ZIP of .eml files into a hierarchy of
 ## Import folders of .eml messages
 
 1. Choose the ZIP. If it contains a single enclosing folder, Mailshift uses that name. If it contains several top-level folders or loose emails, the ZIP filename supplies their parent. You can also enter a parent mailbox name. An existing top folder of the same name is used only once.
-2. Click **Convert folders**. Review **Mailboxes in this import**, then download and unzip the result.
-3. In Apple Mail choose **File > Import Mailboxes > Apple Mail**. Select the outer **Mailshift Import** folder itself, click **Choose**, and include all listed mailboxes in this one import. Under **On My Mac**, expand **Import** and then your named mailbox.
+2. Leave **Files in mbox format** selected for standard mailbox files. Click **Convert folders**. Review **Mailboxes in this import**, then download and unzip the result.
+3. In Apple Mail choose **File > Import Mailboxes > Files in mbox format**. Select the extracted **Mailshift MBOX Import** folder and include all listed mailboxes. Expand **Import** under **On My Mac**. If Mail does not scan nested folders on your Mac, select the directory that directly contains the named .mbox files and select them together.
 
 For example, `Outlook PST November 2026.zip` containing `Test 1/` and `Test 2/` produces one parent named **Outlook PST November 2026** with both test folders. Messages directly in a parent stay in that mailbox. Deeper folders and their messages retain their relative paths.
 
-The ZIP export uses named Apple Mail mailbox bundles with `Info.plist` and individual, byte-counted `.emlx` records in `Messages/`. Mailshift creates a separate import folder and never writes to Mail's live data. Non-email files and Finder metadata are ignored. Password-protected messages need an unencrypted ZIP.
+Standard mode creates a regular .mbox file for each folder containing messages. Empty folders are represented as directories in the ZIP. Mail controls how it displays imported directories.
+
+The alternative **Apple Mail** mode produces a folder called **Mailshift Import**. Select **Apple Mail** in the import dialog for that folder. This mode uses named Apple Mail mailbox bundles with `Info.plist` and individual, byte-counted `.emlx` records in `Messages/`. Mailshift creates a separate import folder and never writes to Mail's live data. Non-email files and Finder metadata are ignored. Password-protected messages need an unencrypted ZIP.
+
+If imported messages have subjects and attachments but blank bodies, select **Repair blank message bodies** before converting a small test ZIP. Open **Preview a rebuilt message** to check the recovered text before importing. This option decodes plain text or extracts text from HTML and keeps decoded attachments. Messages with no readable text, protected messages, and messages the parser cannot decode keep their original contents. The conversion report lists the counts. Body decoding uses the bundled PostalMime 2.7.3 library.
 
 ## Run locally
 

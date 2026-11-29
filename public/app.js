@@ -8,6 +8,7 @@ function show(screen, heading, text, note = '') {
   title.textContent = heading;
   description.textContent = text;
   feedback.textContent = note;
+  if (screen !== 'ready') { get('body-view').hidden = true; get('body-view').open = false; }
   get('choose').hidden = screen !== 'empty';
   get('convert').hidden = screen !== 'selected';
   get('cancel').hidden = screen !== 'busy';
@@ -68,7 +69,21 @@ get('convert').onclick = () => {
         const s = data.stats, notices = [];
         if (zipped) {
           const count = s.folders.toLocaleString() + (s.folders === 1 ? ' mailbox' : ' mailboxes');
-          notices.push(count + '. Unzip the download. In Mail, choose File › Import Mailboxes › Apple Mail, select the outer Mailshift Import folder once, then expand Import › ' + data.rootName + '.');
+          const source = data.format === 'apple' ? 'Apple Mail' : 'Files in mbox format';
+          notices.push(count + '. Unzip the download. In Mail, choose File › Import Mailboxes › ' + source + ', then select the ' + data.exportRoot + ' folder and include all listed mailboxes.');
+          const report = data.bodyReport;
+          if (report) {
+            notices.push('Messages rebuilt with readable text: ' + report.rebuilt + '.');
+            if (report.empty) notices.push('No readable body found: ' + report.empty + '. Check the original .eml in Outlook.');
+            if (report.protected) notices.push('Signed or encrypted originals kept: ' + report.protected + '.');
+            if (report.failed) notices.push('Could not decode: ' + report.failed + '. Original messages kept.');
+            if (report.examples.length) notices.push('Kept in original format: ' + report.examples.join(', ') + '.');
+            if (report.sample) {
+              get('body-name').textContent = report.sample.name;
+              get('body-sample').textContent = report.sample.text;
+              get('body-view').hidden = false;
+            }
+          }
           const list = get('folder-list');
           list.replaceChildren();
           for (const mailbox of data.preview) {
@@ -88,7 +103,7 @@ get('convert').onclick = () => {
         if (s.details) notices.push('Some recipient details could not be read.');
         url = URL.createObjectURL(data.blob); save.href = url;
         const stem = selected.name.replace(/\.(pst|zip)$/i, '') || 'Converted Mail';
-        save.download = stem + (zipped ? '-mailboxes.zip' : '.mbox');
+        save.download = stem + (data.bodyReport ? '-readable' : '') + (zipped ? '-' + data.format + '-mailboxes.zip' : '.mbox');
         save.textContent = zipped ? 'Download mailbox ZIP' : 'Download MBOX';
         const count = s.messages.toLocaleString() + (s.messages === 1 ? ' message' : ' messages');
         show('ready', notices.length && (s.unreadable || s.attachments || s.details) ? 'Mailbox ready with warnings' : (zipped ? 'Your mailboxes are ready' : 'Your mailbox is ready'),
@@ -96,7 +111,7 @@ get('convert').onclick = () => {
         save.focus();
       }
     };
-    worker.postMessage({file: selected, groupName: zipped ? get('group-name').value : ''});
+    worker.postMessage({file: selected, repair: zipped && get('repair').checked, format: zipped ? get('zip-format').value : undefined, groupName: zipped ? get('group-name').value : ''});
   } catch { fail('The conversion worker could not start. Reload the page and try again.'); }
 };
 window.addEventListener('pagehide', stop);

@@ -18,9 +18,16 @@
       <p id="description">Drop a .pst or .zip file here, or browse your files.</p>
       <div id="progress-wrap" hidden><progress id="progress" aria-label="Conversion progress"></progress></div>
       <div id="group-row" hidden>
+        <label for="zip-format">Which import option will you use in Mail?</label>
+        <select id="zip-format">
+          <option value="mbox">Files in mbox format (.mbox files)</option>
+          <option value="apple">Apple Mail (.emlx messages)</option>
+        </select>
         <label for="group-name">Parent mailbox name (optional)</label>
         <input id="group-name" type="text" placeholder="Use the archive’s name" autocomplete="off">
         <small>Defaults to the enclosing folder, or the ZIP filename when it contains several folders.</small>
+        <label for="repair"><input type="checkbox" id="repair"> Repair blank message bodies</label>
+        <small>Rebuilds messages as readable plain text and keeps their attachments. HTML formatting is removed from rebuilt copies.</small>
       </div>
       <div class="actions">
         <button id="choose" type="button">Choose PST or ZIP</button>
@@ -31,14 +38,15 @@
       </div>
       <input id="file" type="file" accept=".pst,.zip" hidden>
       <p id="feedback" class="feedback" role="status" aria-live="polite"></p>
+      <details id="body-view" hidden><summary>Preview a rebuilt message</summary><strong id="body-name"></strong><p id="body-sample"></p></details>
       <details id="folder-view" hidden><summary>Mailboxes in this import</summary><ul id="folder-list"></ul></details>
     </div>
     <div class="privacy"><span class="lock" aria-hidden="true"></span><span>Local conversion. No file uploads.</span></div>
   </section>
   <section id="guide" aria-labelledby="guide-title"><h2 id="guide-title">Import into Apple Mail</h2>
     <ol><li><strong>Open Mail</strong><p>Choose <b>File › Import Mailboxes</b> from the menu bar.</p></li>
-    <li><strong>Select the format</strong><p>For a PST conversion, choose <b>Files in mbox format</b>. For a mailbox ZIP, unzip it in Finder and choose <b>Apple Mail</b>.</p></li>
-    <li><strong>Choose your mailbox</strong><p>For a ZIP, select the outer <b>Mailshift Import</b> folder itself and click <b>Choose</b> once. Expand <b>Import</b> in the sidebar. For a PST, select the downloaded MBOX.</p></li></ol>
+    <li><strong>Select the format</strong><p>Choose <b>Files in mbox format</b> for standard MBOX downloads. If you chose the .emlx option, select <b>Apple Mail</b>.</p></li>
+    <li><strong>Choose your mailbox</strong><p>Unzip a mailbox ZIP and select the enclosing <b>Mailshift MBOX Import</b> folder for .mbox files or <b>Mailshift Import</b> for .emlx. Click <b>Choose</b>. Expand <b>Import</b> in the sidebar. For a PST, select the downloaded MBOX.</p></li></ol>
   </section>
 </main>
 <footer><div class="wrap"><span>Mailshift</span><a href="vendor/notices.txt">Software notices</a></div></footer>
