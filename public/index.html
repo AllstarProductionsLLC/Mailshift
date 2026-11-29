@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'none'; worker-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <title>PST to MBOX · Mailshift</title>
+  <link rel="stylesheet" href="style.css"><script src="app.js" defer></script>
+</head>
+<body>
+<header><div class="wrap mast"><a class="wordmark" href="./" aria-label="Mailshift home"><span class="mark" aria-hidden="true">M</span>Mailshift</a><a href="#guide">Import guide</a></div></header>
+<main class="wrap">
+  <div class="intro"><h1>PST to MBOX</h1><p>Turn your Outlook archive into one mailbox for Apple Mail.<br class="wide"> Your email stays on this device throughout the conversion.</p></div>
+  <section class="card" aria-label="Convert a PST archive">
+    <div id="drop">
+      <div class="papers" aria-hidden="true"><span class="sheet back">PST</span><span class="sheet front">MBOX</span></div>
+      <h2 id="state-title">Choose your Outlook archive</h2>
+      <p id="description">Drop a .pst file here, or browse your files.</p>
+      <div id="progress-wrap" hidden><progress id="progress" aria-label="Conversion progress"></progress></div>
+      <div class="actions">
+        <button id="choose" type="button">Choose PST file</button>
+        <button id="convert" type="button" hidden>Convert to MBOX</button>
+        <a id="save" class="primary" hidden>Download MBOX</a>
+        <button id="cancel" class="secondary" type="button" hidden>Cancel</button>
+        <button id="change" class="secondary" type="button" hidden>Choose another file</button>
+      </div>
+      <input id="file" type="file" accept=".pst" hidden>
+      <p id="feedback" class="feedback" role="status" aria-live="polite"></p>
+    </div>
+    <div class="privacy"><span class="lock" aria-hidden="true"></span><span>Local conversion. No file uploads.</span></div>
+  </section>
+  <section id="guide" aria-labelledby="guide-title"><h2 id="guide-title">Import into Apple Mail</h2>
+    <ol><li><strong>Open Mail</strong><p>Choose <b>File › Import Mailboxes</b> from the menu bar.</p></li>
+    <li><strong>Select the format</strong><p>Choose <b>Files in mbox format</b>, then click Continue.</p></li>
+    <li><strong>Choose your mailbox</strong><p>Locate your downloaded MBOX. If Mail asks for a folder, select its containing folder. Look under <b>Import</b> in the sidebar.</p></li></ol>
+  </section>
+</main>
+<footer><div class="wrap"><span>Mailshift</span><a href="vendor/notices.txt">Software notices</a></div></footer>
+</body></html>
