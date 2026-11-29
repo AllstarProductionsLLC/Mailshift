@@ -13,6 +13,8 @@ function show(screen, heading, text, note = '') {
   get('cancel').hidden = screen !== 'busy';
   get('progress-wrap').hidden = screen !== 'busy';
   save.hidden = screen !== 'ready';
+  get('group-row').hidden = screen !== 'selected' || !isZip();
+  get('folder-view').hidden = screen !== 'ready' || !isZip();
   get('change').hidden = !['selected', 'ready', 'error'].includes(screen);
 }
 function stop() {
@@ -32,6 +34,8 @@ function selectedScreen() {
 function select(file) {
   if (!file || state === 'busy') return;
   stop(); selected = file;
+  get('group-name').value = '';
+  get('folder-view').open = false;
   if (!/\.(pst|zip)$/i.test(file.name)) {
     show('error', 'Choose a PST or ZIP file', 'Select an Outlook .pst file or a .zip containing folders of .eml messages.');
     return;
@@ -64,7 +68,19 @@ get('convert').onclick = () => {
         const s = data.stats, notices = [];
         if (zipped) {
           const count = s.folders.toLocaleString() + (s.folders === 1 ? ' mailbox' : ' mailboxes');
-          notices.push(count + '. Unzip the download, then import the entire Mailshift Import folder in Apple Mail.');
+          notices.push(count + '. Unzip the download. In Mail, choose File › Import Mailboxes › Apple Mail, select the outer Mailshift Import folder once, then expand Import › ' + data.rootName + '.');
+          const list = get('folder-list');
+          list.replaceChildren();
+          for (const mailbox of data.preview) {
+            const row = document.createElement('li');
+            row.textContent = mailbox.path.split('/').join(' › ') + ' (' + mailbox.count.toLocaleString() + ')';
+            list.append(row);
+          }
+          if (s.folders > data.preview.length) {
+            const more = document.createElement('li');
+            more.textContent = (s.folders - data.preview.length).toLocaleString() + ' additional mailboxes in the download';
+            list.append(more);
+          }
         }
         if (s.other) notices.push(s.other + ' non-email items excluded.');
         if (s.unreadable) notices.push(s.unreadable + ' unreadable messages skipped.');
@@ -80,7 +96,7 @@ get('convert').onclick = () => {
         save.focus();
       }
     };
-    worker.postMessage({file:selected});
+    worker.postMessage({file: selected, groupName: zipped ? get('group-name').value : ''});
   } catch { fail('The conversion worker could not start. Reload the page and try again.'); }
 };
 window.addEventListener('pagehide', stop);
